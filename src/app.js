@@ -1,5 +1,5 @@
 /* Atlas — agentic AI app. Single-file client. Keys never leave the device except to the provider they belong to. */
-const VERSION = '1.4.1';
+const VERSION = '1.4.2';
 const $ = (s, r=document) => r.querySelector(s);
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,8);

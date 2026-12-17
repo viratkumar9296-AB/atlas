@@ -363,8 +363,8 @@ public class MainActivity extends Activity {
             if (ss == null) return -1;
             loop = ss;
             final java.net.ServerSocket srv = ss;
-            pool.execute(() -> {
-                long until = System.currentTimeMillis() + 10 * 60 * 1000;
+            new Thread(() -> {
+                long until = System.currentTimeMillis() + 15 * 60 * 1000;
                 try {
                     srv.setSoTimeout(30000);
                     while (System.currentTimeMillis() < until && !srv.isClosed()) {
@@ -393,7 +393,8 @@ public class MainActivity extends Activity {
                     }
                 } catch (Exception e) {}
                 try { srv.close(); } catch (Exception e) {}
-            });
+            }, "atlas-loopback").start();
+            keepAlive(1, "Waiting for ChatGPT sign-in…");
             return ss.getLocalPort();
         }
         @JavascriptInterface

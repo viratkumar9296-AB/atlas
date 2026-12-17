@@ -59,7 +59,7 @@ async function verifyIdToken(idt, clientId, nonce){
 }
 
 window.__atlasLoop = async (url) => {
-  const done = r => { if (siwcWaiter){ siwcWaiter(r); siwcWaiter = null; } else if (r.err) toast(r.err); };
+  const done = r => { try { syncKeepAlive(); } catch(e){} if (siwcWaiter){ siwcWaiter(r); siwcWaiter = null; } else if (r.err) toast(r.err); };
   try {
     const pk = siwcPending; siwcPending = null;
     const q = new URL(url).searchParams;
