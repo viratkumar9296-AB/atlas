@@ -11,7 +11,7 @@ const SIWC = {
   name: 'Atlas',
 };
 P.chatgpt = {name:'ChatGPT', icon:'openai', color:'151515', kind:'resp', base:'https://api.openai.com/v1', oauth:true, hint:''};
-let siwcPending = null, siwcWaiter = null, siwcRefreshing = null;
+let siwcRetry = false, siwcPending = null, siwcWaiter = null, siwcRefreshing = null;
 
 function siwcHost(){
   if (!S.siwcHost){ const u = (crypto.randomUUID ? crypto.randomUUID() : ([1e7]+-1e3+-4e3+-8e3+-1e11).replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16))); S.siwcHost = 'urn:uuid:' + u; saveNow(); }
@@ -32,7 +32,7 @@ async function siwcStart(){
   const q = {response_type:'code', redirect_uri:redirect, scope:SIWC.scope, resource:SIWC.resource, state, nonce, code_challenge:challenge, code_challenge_method:'S256', ext_agent_host_id: siwcHost()};
   if (prevClient){ q.client_id = prevClient; if (k && k.idToken) q.id_token_hint = k.idToken; if (k && k.email) q.login_hint = k.email; }
   else { q.client_id = 'dynamic_agent_client'; q.agent_name_hint = SIWC.name; }
-  siwcPending = {verifier, state, nonce, redirect, clientId: prevClient, at: Date.now()};
+  siwcPending = {verifier, state, nonce, redirect, clientId: prevClient, at: Date.now(), retried: siwcRetry}; siwcRetry = false;
   const au = SIWC.authorize + '?' + form(q);
   if (inApp) AtlasNative.authOpen(au, redirect); else openUrl(au);
   return new Promise(res => siwcWaiter = res);
@@ -73,7 +73,14 @@ window.__atlasLoop = async (url) => {
     const clientId = pk.clientId || cbClient;
     if (!clientId || clientId === 'dynamic_agent_client') return done({err:'Registration didn’t finish. Try again.'});
     const r = await jreq('POST', SIWC.token, {'Content-Type':'application/x-www-form-urlencoded'}, form({grant_type:'authorization_code', client_id:clientId, code:q.get('code'), code_verifier:pk.verifier, redirect_uri:pk.redirect, resource:SIWC.resource}));
-    if (r.status !== 200 || !r.data || !r.data.access_token) return done({err: errMsg(r, 'ChatGPT').body});
+    if (r.status !== 200 || !r.data || !r.data.access_token){
+      if (/invalid_grant/.test(JSON.stringify(r.data || '')) && !pk.retried){
+        S.siwcClient = clientId; saveNow();
+        const w = siwcWaiter; siwcWaiter = null; siwcRetry = true;
+        const rr = await siwcStart(); if (w) w(rr); return;
+      }
+      return done({err: errMsg(r, 'ChatGPT').body});
+    }
     const t = r.data, scopes = String(t.scope || q.get('scope') || '').split(/[\s+]+/).filter(Boolean);
     const claims = t.id_token ? await verifyIdToken(t.id_token, clientId, pk.nonce) : {};
     const prev = S.keys.chatgpt && S.keys.chatgpt.oauth;
