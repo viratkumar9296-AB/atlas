@@ -21,7 +21,8 @@ const jwtPart = (t, i) => JSON.parse(decodeURIComponent(escape(atob(t.split('.')
 
 async function siwcStart(){
   if (!(window.AtlasNative && AtlasNative.loopbackStart)) { toast('Update the Atlas app to sign in with ChatGPT'); return {err:'no-native'}; }
-  const port = AtlasNative.loopbackStart(1455);
+  const inApp = !!AtlasNative.authOpen;
+  const port = inApp ? 1455 : AtlasNative.loopbackStart(1455);
   if (port < 0) { toast('Couldn’t open the sign-in listener'); return {err:'port'}; }
   const verifier = b64url(crypto.getRandomValues(new Uint8Array(48)));
   const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
@@ -32,7 +33,8 @@ async function siwcStart(){
   if (prevClient){ q.client_id = prevClient; if (k && k.idToken) q.id_token_hint = k.idToken; if (k && k.email) q.login_hint = k.email; }
   else { q.client_id = 'dynamic_agent_client'; q.agent_name_hint = SIWC.name; }
   siwcPending = {verifier, state, nonce, redirect, clientId: prevClient, at: Date.now()};
-  openUrl(SIWC.authorize + '?' + form(q));
+  const au = SIWC.authorize + '?' + form(q);
+  if (inApp) AtlasNative.authOpen(au, redirect); else openUrl(au);
   return new Promise(res => siwcWaiter = res);
 }
 
@@ -58,6 +60,7 @@ async function verifyIdToken(idt, clientId, nonce){
   return c;
 }
 
+window.__atlasAuthClosed = () => { if (siwcPending){ siwcPending = null; if (siwcWaiter){ siwcWaiter({err:'Sign-in closed'}); siwcWaiter = null; } } };
 window.__atlasLoop = async (url) => {
   const done = r => { try { syncKeepAlive(); } catch(e){} if (siwcWaiter){ siwcWaiter(r); siwcWaiter = null; } else if (r.err) toast(r.err); };
   try {

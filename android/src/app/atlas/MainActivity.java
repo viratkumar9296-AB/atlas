@@ -398,6 +398,42 @@ public class MainActivity extends Activity {
             return ss.getLocalPort();
         }
         @JavascriptInterface
+        public void authOpen(final String url, final String prefix) {
+            ui.post(() -> {
+                if (act == null) { open(url); return; }
+                final android.app.Dialog d = new android.app.Dialog(act, android.R.style.Theme_Material_Light_NoActionBar);
+                final WebView w = new WebView(act);
+                WebSettings st = w.getSettings();
+                st.setJavaScriptEnabled(true); st.setDomStorageEnabled(true);
+                st.setUserAgentString(st.getUserAgentString().replace("; wv", "").replaceAll("Version/[0-9.]+ ", ""));
+                android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(w, true);
+                final boolean[] got = {false};
+                w.setWebViewClient(new WebViewClient() {
+                    boolean grab(String u) {
+                        if (u == null || !u.startsWith(prefix) || got[0]) return u != null && u.startsWith(prefix);
+                        got[0] = true;
+                        runJs("window.__atlasLoop && __atlasLoop(" + JSONObject.quote(u) + ")");
+                        ui.post(() -> { try { d.dismiss(); } catch (Exception e) {} });
+                        return true;
+                    }
+                    @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                        String u = r.getUrl().toString();
+                        if (grab(u)) return true;
+                        String sc = r.getUrl().getScheme();
+                        return !("http".equals(sc) || "https".equals(sc));
+                    }
+                    @Override public void onPageStarted(WebView v, String u, android.graphics.Bitmap f) {
+                        if (grab(u)) { v.stopLoading(); return; }
+                        super.onPageStarted(v, u, f);
+                    }
+                });
+                d.setContentView(w);
+                d.setOnDismissListener(x -> { try { w.destroy(); } catch (Exception e) {} if (!got[0]) runJs("window.__atlasAuthClosed && __atlasAuthClosed()"); });
+                d.show();
+                w.loadUrl(url);
+            });
+        }
+        @JavascriptInterface
         public void loopbackStop() { try { if (loop != null) loop.close(); } catch (Exception e) {} }
 
         @JavascriptInterface
